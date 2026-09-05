@@ -23,7 +23,7 @@ Instead of storing shell scripts that go stale when Omarchy updates, this repo d
 | [`customizations/shell.md`](customizations/shell.md) | Bar layout, clock format, idle timers | ✅ Customized |
 | [`customizations/bindings.md`](customizations/bindings.md) | Keybindings | ⬜ Default (placeholder) |
 | [`customizations/looknfeel.md`](customizations/looknfeel.md) | Window gaps, borders, animations | ⬜ Default (placeholder) |
-| [`customizations/input.md`](customizations/input.md) | Keyboard, mouse, touchpad | ⬜ Default (placeholder) |
+| [`customizations/input.md`](customizations/input.md) | Keyboard, mouse, touchpad (natural scroll) | ✅ Customized |
 | [`customizations/autostart.md`](customizations/autostart.md) | Startup applications | ⬜ Default (placeholder) |
 
 ## Omarchy Reference
