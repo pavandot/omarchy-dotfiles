@@ -2,48 +2,45 @@
 
 ## Status
 
-⬜ **No custom input settings yet.** Using Omarchy defaults.
+✅ **Customized.** Last checked against Omarchy 4.5.0 (2026-11-12).
 
 ## File
 
 `~/.config/hypr/input.lua`
 
-## Common Customizations
+## Change from Default
+
+Natural (inverted) touchpad scrolling. Append to the end of Omarchy's default `input.lua`:
+
+```lua
+-- Inverted / natural touchpad scrolling.
+hl.config({
+  input = {
+    touchpad = {
+      natural_scroll = true,
+    },
+  },
+})
+```
+
+Everything else stays at Omarchy defaults.
+
+## Other Options (not applied, for reference)
 
 ```lua
 hl.config({
   input = {
-    -- Multiple keyboard layouts
     kb_layout = "us,dk,eu",
-    kb_options = "compose:caps,shift:both_capslock_cancel,grp:alts_toggle",
-
-    -- Keyboard repeat speed
+    kb_options = "omarchy:shift_caps_compose,grp:alts_toggle",
     repeat_rate = 40,
     repeat_delay = 250,
-
-    -- Numlock on by default
     numlock_by_default = true,
-
-    -- Mouse sensitivity (0 = default)
-    sensitivity = 0.35,
-
-    -- Disable mouse acceleration
-    accel_profile = "flat",
-
+    sensitivity = 0.35,       -- mouse, 0 = default
+    accel_profile = "flat",   -- no mouse acceleration
     touchpad = {
-      -- Natural (inverse) scrolling
-      natural_scroll = true,
-
-      -- Two-finger right-click
       clickfinger_behavior = true,
-
-      -- Scroll speed
       scroll_factor = 0.4,
-
-      -- Keep touchpad active while typing
       disable_while_typing = false,
-
-      -- Three-finger drag
       drag_3fg = 1,
     },
   },
@@ -60,7 +57,7 @@ hyprctl configerrors
 ## Rollback
 
 ```bash
-omarchy refresh hyprland
+omarchy refresh config hypr/input.lua
 ```
 
 ## References

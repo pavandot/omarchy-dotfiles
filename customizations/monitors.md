@@ -1,8 +1,12 @@
 # Display / Monitor Scaling
 
+## Status
+
+✅ **Customized.** Last checked against Omarchy 4.5.0 (2026-11-12).
+
 ## Intent
 
-Set display scaling to **1.5x (150%)** for a 1920×1080 14" laptop panel. This matches the standard Windows scaling tier and is more comfortable than the Omarchy default (which was 1.6x with GDK_SCALE=2).
+Set display scaling to **1.5x (150%)** for a 1920×1080 14" laptop panel. This matches the standard Windows scaling tier. Omarchy's default is `"auto"`, which doesn't pick 1.5 on a 1080p panel.
 
 ## Hardware Context
 
@@ -13,27 +17,35 @@ Set display scaling to **1.5x (150%)** for a 1920×1080 14" laptop panel. This m
 
 ## Rationale
 
-| Scale | GDK_SCALE | Effective UI Size | Notes |
-|-------|-----------|-------------------|-------|
-| 1.6 | 2 | Very large | Original setting; too big |
-| **1.5** | **1** | **Medium** | **Chosen: matches Windows 150%** |
-| 1.25 | 1 | Compact | Windows default for this panel |
+| Scale | Effective UI Size | Notes |
+|-------|-------------------|-------|
+| auto | varies | Omarchy default; doesn't land on 1.5 here |
+| 1.6 | Very large | Too big |
+| **1.5** | **Medium** | **Chosen: matches Windows 150%** |
+| 1.25 | Compact | Windows default for this panel |
 
-`GDK_SCALE` is kept at `1` because fractional scaling in Hyprland handles GTK apps well at 1.5x without needing integer-only GDK scaling.
+### GDK_SCALE: leave at the default
+
+Do **not** override `GDK_SCALE`. Omarchy's default is `2`, which is what this laptop uses.
+
+`GDK_SCALE` only sizes X11/XWayland windows. Omarchy sets `xwayland.force_zero_scaling = true`, so those apps aren't stretched by the compositor and draw themselves at `GDK_SCALE` instead. Native Wayland GTK apps follow the monitor scale and ignore it. GTK only accepts whole numbers, so the nearest integer to 1.5 is used (Omarchy's default comment in `monitors.lua` recommends this).
+
+An earlier version of this repo set `GDK_SCALE = 1`. That is no longer needed.
 
 ## File to Edit
 
 `~/.config/hypr/monitors.lua`
 
-## Config Snippet
+## Change
+
+In Omarchy's default `monitors.lua`, change only the scale value:
 
 ```lua
-local omarchy_gdk_scale = 1
+-- default: local omarchy_monitor_scale = "auto"
 local omarchy_monitor_scale = 1.5
-
-hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = omarchy_monitor_scale })
 ```
+
+Leave the rest of the file (including `omarchy_gdk_scale = 2` and the `hl.monitor(...)` line) as Omarchy ships it.
 
 ## How to Apply
 
@@ -49,10 +61,8 @@ hyprctl monitors | grep scale
 ## Rollback
 
 ```bash
-omarchy refresh hyprland
+omarchy refresh config hypr/monitors.lua
 ```
-
-This restores all Hyprland Lua configs from Omarchy defaults.
 
 ## References
 

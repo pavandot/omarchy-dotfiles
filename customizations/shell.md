@@ -1,72 +1,62 @@
 # Omarchy Shell / Bar Configuration
 
-## Intent
+## Status
 
-Customize the top bar clock format to a more readable style.
+✅ **Customized.** Last checked against Omarchy 4.5.0 (2026-11-12).
 
 ## File to Edit
 
-`~/.config/omarchy/shell.json`
+`~/.config/omarchy/shell.json` (hot-reloads on save)
+
+Compare against the default first: `cat /usr/share/omarchy/config/omarchy/shell.json`
 
 ## Changes from Default
 
-### Clock Format
+Only these differ from Omarchy's default. Everything else (bar position, background, idle timers, widget order) is stock.
 
-| Format | Value | When |
-|--------|-------|------|
-| Default | `dddd HH:mm` | e.g. `Monday 14:30` |
-| **Custom** | **`ddd d MMM h:mm AP`** | e.g. `Mon 5 Jan 2:30 PM` |
+### 1. Clock format
 
-The custom format shows:
-- `ddd` — short weekday (Mon, Tue...)
-- `d` — day of month
-- `MMM` — short month name
-- `h:mm AP` — 12-hour time with AM/PM
+| Format | Value | Example |
+|--------|-------|---------|
+| Default | `dddd HH:mm` | `Monday 14:30` |
+| **Custom** | **`ddd d MMM h:mm AP`** | **`Mon 5 Jan 2:30 PM`** |
 
-### Full Config Snippet (relevant parts)
+- `ddd`: short weekday (Mon, Tue...)
+- `d`: day of month
+- `MMM`: short month name
+- `h:mm AP`: 12-hour time with AM/PM
+
+In `bar.layout.center`, set the `omarchy.clock` entry's `format`. Keep `formatAlt` and `verticalFormat` at their defaults.
+
+### 2. World clock cities (`omarchy.elsewhen`)
+
+`omarchy.elsewhen` is already in `bar.layout.centerEnd` by default. Add a `cities` list to it:
 
 ```json
 {
-  "version": 1,
-  "idle": {
-    "screensaver": 150,
-    "lock": 300
-  },
-  "bar": {
-    "position": "top",
-    "transparent": false,
-    "centerAnchor": "omarchy.clock",
-    "layout": {
-      "left": [
-        { "id": "omarchy.menu" },
-        { "id": "omarchy.workspaces" }
-      ],
-      "center": [
-        { "id": "omarchy.indicators" },
-        {
-          "id": "omarchy.clock",
-          "format": "ddd d MMM h:mm AP",
-          "formatAlt": "d MMMM 'W'ww yyyy",
-          "verticalFormat": "HH\n—\nmm"
-        },
-        { "id": "omarchy.keyboard-layout" },
-        { "id": "omarchy.weather" },
-        { "id": "omarchy.system-update" }
-      ],
-      "right": [
-        { "id": "omarchy.tray" },
-        { "id": "omarchy.agents" },
-        { "id": "omarchy.bluetooth" },
-        { "id": "omarchy.network" },
-        { "id": "omarchy.audio" },
-        { "id": "omarchy.monitor" },
-        { "id": "omarchy.power" }
-      ]
-    }
-  },
-  "plugins": []
+  "id": "omarchy.elsewhen",
+  "cities": [
+    { "name": "Kolkata", "zone": "Asia/Kolkata" },
+    { "name": "Tokyo", "zone": "Asia/Tokyo" },
+    { "name": "Los Angeles", "zone": "America/Los_Angeles" },
+    { "name": "New York", "zone": "America/New_York" },
+    { "name": "London", "zone": "Europe/London" }
+  ]
 }
 ```
+
+### 3. Plugin swaps
+
+Two built-in plugins are replaced by personal clones. See [`plugins.md`](plugins.md). Use `omarchy plugin clone` rather than editing `shell.json` by hand: it writes the `plugins`, `disabledPlugins` and `cloneSourceRestores` entries for you.
+
+## Obsolete Keys (don't copy from old notes)
+
+| Old | Now |
+|-----|-----|
+| `"transparent": false` | `"background": "opaque"` (the default, so omit it) |
+| `"centerAnchor": "omarchy.clock"` | Removed. Layout is split into `centerBegin`, `center`, `centerEnd` |
+
+`~/.config/omarchy/shell.toml` with `[font] base-size = 12` is not needed either: 12 is the default. It only matters if you want a size different from the theme's.
 
 ## How to Apply
 
@@ -86,4 +76,4 @@ omarchy refresh shell
 ## References
 
 - Clock format uses Qt `QDateTime::toString()` syntax: https://doc.qt.io/qt-6/qdatetime.html#toString
-- Omarchy shell docs: `omarchy bar --help`
+- Bar commands: `omarchy bar --help`
