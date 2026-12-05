@@ -2,18 +2,18 @@
 
 ## Status
 
-✅ **Customized.** Last checked against Omarchy 4.5.0 (2026-11-12).
+✅ **Customized.** Last checked against Omarchy 4.6.0 (2026-12-05).
 
 ## Intent
 
-Set display scaling to **1.5x (150%)** for a 1920×1080 14" laptop panel. This matches the standard Windows scaling tier. Omarchy's default is `"auto"`, which doesn't pick 1.5 on a 1080p panel.
+Set display scaling to **1.5x (150%)** for a 1920×1080 14" laptop panel. This matches the standard Windows scaling tier. Omarchy's default is `"auto"`, and its rebuilt Display panel presets (`1`, `1.25`, `1.6`, `2`, `3`, `4`) don't include a `1.5` button, but the CLI accepts and persists any valid scale between `1` and `4`.
 
 ## Hardware Context
 
 - **Panel:** 1920×1080 @ 60 Hz
 - **Size:** ~14" (310×170 mm)
 - **Output:** `eDP-1`
-- **Make/Model:** BOE 0x07F6
+- **Make/Model:** `BOE 0x07F6`
 
 ## Rationale
 
@@ -24,44 +24,30 @@ Set display scaling to **1.5x (150%)** for a 1920×1080 14" laptop panel. This m
 | **1.5** | **Medium** | **Chosen: matches Windows 150%** |
 | 1.25 | Compact | Windows default for this panel |
 
-### GDK_SCALE: leave at the default
+### What changed in Omarchy 4.6
 
-Do **not** override `GDK_SCALE`. Omarchy's default is `2`, which is what this laptop uses.
-
-`GDK_SCALE` only sizes X11/XWayland windows. Omarchy sets `xwayland.force_zero_scaling = true`, so those apps aren't stretched by the compositor and draw themselves at `GDK_SCALE` instead. Native Wayland GTK apps follow the monitor scale and ignore it. GTK only accepts whole numbers, so the nearest integer to 1.5 is used (Omarchy's default comment in `monitors.lua` recommends this).
-
-An earlier version of this repo set `GDK_SCALE = 1`. That is no longer needed.
-
-## File to Edit
-
-`~/.config/hypr/monitors.lua`
-
-## Change
-
-In Omarchy's default `monitors.lua`, change only the scale value:
-
-```lua
--- default: local omarchy_monitor_scale = "auto"
-local omarchy_monitor_scale = 1.5
-```
-
-Leave the rest of the file (including `omarchy_gdk_scale = 2` and the `hl.monitor(...)` line) as Omarchy ships it.
+- **Per-physical-monitor persistence:** Omarchy 4.6 replaced `local omarchy_monitor_scale` in `~/.config/hypr/monitors.lua` with `~/.local/state/omarchy/monitors/settings`, keyed by monitor identity (`BOE 0x07F6`) instead of port name.
+- **`GDK_SCALE`:** Leave at Omarchy's default. Omarchy sets `GDK_SCALE` automatically from the lowest active monitor scale (rounded to an integer).
+- **Display panel (`omarchy.monitor`):** Rebuilt with per-monitor brightness, scale, resolution, refresh rate, and a drag-and-snap display map. Keep the built-in `omarchy.monitor` instead of cloning it (`pavan.monitor` has been retired).
 
 ## How to Apply
 
 ```bash
-# Validate config
-hyprctl reload
-hyprctl configerrors
+omarchy hyprland monitor scaling 1.5
 
-# Verify scale is applied
+# Verify scale is active and persisted
 hyprctl monitors | grep scale
+cat ~/.local/state/omarchy/monitors/settings
 ```
+
+Leave `~/.config/hypr/monitors.lua` at Omarchy's default.
 
 ## Rollback
 
+Pick another scale in the Display bar panel, or run:
+
 ```bash
-omarchy refresh config hypr/monitors.lua
+omarchy hyprland monitor scaling 1.25
 ```
 
 ## References

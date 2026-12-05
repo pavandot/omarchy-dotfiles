@@ -2,7 +2,7 @@
 
 ## Status
 
-✅ **Customized.** Last checked against Omarchy 4.5.0 (2026-11-12).
+✅ **Customized.** Last checked against Omarchy 4.6.0 (2026-12-05).
 
 ## File
 
@@ -24,6 +24,8 @@ hl.config({
 ```
 
 Everything else stays at Omarchy defaults.
+
+> **Note (Omarchy 4.6):** Three- and four-finger touchpad gestures are now enabled by default (workspaces, agent console, Omarchy menu, move window, fullscreen). They work alongside `natural_scroll = true`. To disable default gestures, set `omarchy_default_gestures = false` in `~/.config/hypr/hyprland.lua`.
 
 ## Other Options (not applied, for reference)
 

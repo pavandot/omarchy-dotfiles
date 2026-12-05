@@ -6,7 +6,7 @@
 
 Before applying any customization, the agent should:
 
-1. **Verify Omarchy is installed** and note the version. The docs were last verified against 4.5.0; on a newer version, expect defaults to have moved:
+1. **Verify Omarchy is installed** and note the version. The docs were last verified against 4.6.0; on a newer version, expect defaults to have moved:
    ```bash
    omarchy version
    ```
@@ -14,7 +14,6 @@ Before applying any customization, the agent should:
 2. **Check current defaults** (to avoid overwriting newer/better defaults):
    ```bash
    ls /usr/share/omarchy/config/hypr/
-   cat /usr/share/omarchy/config/hypr/monitors.lua
    cat /usr/share/omarchy/config/omarchy/shell.json
    ```
 
@@ -31,35 +30,62 @@ Pattern for every file: **read → compare with default → backup → edit → 
 
 ### 1. Display Scaling: `customizations/monitors.md`
 
-Check the display matches (`hyprctl monitors all`). If it's a different panel, adapt or skip. Change only `omarchy_monitor_scale`; don't touch `GDK_SCALE`.
+Check the display matches (`hyprctl monitors all`). If it's a 14" 1080p panel, set and persist 1.5x using Omarchy 4.6's CLI (do not edit `monitors.lua` or `GDK_SCALE`):
 
 ```bash
-hyprctl reload && hyprctl configerrors
+omarchy hyprland monitor scaling 1.5
 hyprctl monitors | grep scale
+cat ~/.local/state/omarchy/monitors/settings
 ```
 
-### 2. Input and Look/Feel: `customizations/input.md`, `customizations/looknfeel.md`
+### 2. Input & Look/Feel: `customizations/input.md`, `customizations/looknfeel.md`
 
-Append the documented blocks to the end of the default files.
+- Append `natural_scroll = true` to `~/.config/hypr/input.lua`.
+- Apply opaque windows and theme corners via official Omarchy 4.6 toggles (no `looknfeel.lua` edits needed):
 
 ```bash
+omarchy hyprland window transparency opaque
+omarchy hyprland corners theme
 hyprctl reload && hyprctl configerrors
 ```
 
-### 3. Shell / Bar: `customizations/shell.md`
+### 3. Shell / Bar / Dock: `customizations/shell.md`
 
-Edit `~/.config/omarchy/shell.json`: clock format and world-clock cities. Hot-reloads on save.
+Edit `~/.config/omarchy/shell.json` (or use `omarchy bar` / `omarchy dock`):
+- Clock format (`omarchy.clock`): `ddd d MMM h:mm AP`
+- World clock cities (`omarchy.elsewhen`)
+- Dock visibility: `hidden` (`omarchy dock visibility hidden`)
+- Keep `bar.background` at Omarchy 4.6's default `"none"` and keep all default 4.6 right-side widgets (`omarchy.camera`, `omarchy.mv7plus`, `omarchy.monitor`, etc.).
 
-### 4. Plugins: `customizations/plugins.md`
+### 4. Theme: `customizations/themes.md`
 
-- Polkit dialog: `omarchy plugin clone omarchy.polkit`, then graft the UI from `plugins/pavan.polkit/` as described. Test with `pkexec true`.
-- Monitor presets: optional; recommended to skip.
+Install and apply [Golden Gate](https://github.com/pavandot/omarchy-golden-gate-theme):
 
-### 5. Themes: `customizations/themes.md`
+```bash
+omarchy theme install https://github.com/pavandot/omarchy-golden-gate-theme
+~/.config/omarchy/themes/golden-gate/extras/install-glass.sh
+omarchy theme set golden-gate
+```
 
-Install the Golden Gate theme from its repo, install `owe` and its theme-set hook.
+### 5. Plugins: `customizations/plugins.md`
 
-### 6. Placeholders
+Only `pavan.polkit` is cloned now (`pavan.monitor` was retired in favor of Omarchy 4.6's rebuilt display panel):
+
+```bash
+omarchy plugin clone omarchy.polkit
+```
+
+Then compare the fresh clone against `plugins/pavan.polkit/` in this repo before porting the macOS Touch ID UI, so newer Omarchy backend features (`expect`, `requester.py`, `unlockDrive`, etc.) are preserved. Validate with:
+
+```bash
+omarchy plugin validate ~/.config/omarchy/plugins/pavan.polkit
+```
+
+### 6. Hardware Fix (if ELAN `04f3:0903` present)
+
+Check `lsusb | grep 04f3:0903`. If present, build and install `libfprint-elan0903` from [omarchy-vivobook-setup](https://github.com/pavandot/omarchy-vivobook-setup/tree/main/fixes/elan-0903-fingerprint), then enroll via Omarchy 4.6's built-in `omarchy setup security fingerprint` (4.6 preserves custom `libfprint` packages automatically).
+
+### 7. Placeholders
 
 `bindings.md` and `autostart.md` are ⬜ defaults. Skip unless the user asks.
 
@@ -72,7 +98,7 @@ omarchy-shell shell listPlugins | jq -c '.[] | {id, enabled}'
 journalctl --user -b | grep omarchy-shell | grep -i -E "error|warn"
 ```
 
-Then visually confirm: display scale, clock format, rounded corners, polkit dialog.
+Then visually confirm: display scale (`1.5`), clock format, rounded corners, and polkit dialog.
 
 ## Adding New Customizations
 
@@ -89,8 +115,11 @@ When you make new customizations on your laptop:
 |---------|---------|
 | `omarchy refresh config <path>` | Reset one file under `~/.config/` to default |
 | `omarchy refresh hyprland` | Reset all Hyprland Lua configs to defaults |
-| `omarchy refresh shell` | Reset shell.json to defaults |
+| `omarchy refresh shell` | Reset `shell.json` to defaults |
 | `omarchy restart shell` | Restart the Omarchy shell/bar |
+| `omarchy hyprland monitor scaling <scale>` | Set & persist per-monitor display scale |
+| `omarchy hyprland window transparency <mode>` | Set `opaque`, `transparent`, or `glassy` |
+| `omarchy hyprland corners <mode>` | Set `theme`, `sharp`, or `rounded` |
 | `omarchy plugin clone <id>` | Clone a built-in shell plugin for editing |
 | `omarchy plugin remove <id> --yes` | Remove a clone and restore the built-in |
 | `omarchy plugin validate <folder>` | Validate a plugin folder |

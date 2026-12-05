@@ -2,58 +2,50 @@
 
 ## Status
 
-✅ **Customized.** Last checked against Omarchy 4.5.0 (2026-11-12).
-
-## File
-
-`~/.config/hypr/looknfeel.lua`
+✅ **Customized (via official Omarchy 4.6 toggles — no `looknfeel.lua` edits needed).** Last checked against Omarchy 4.6.0 (2026-12-05).
 
 ## Changes from Default
 
-Append both blocks to the end of Omarchy's default `looknfeel.lua`.
+Both look-and-feel customizations previously maintained in `~/.config/hypr/looknfeel.lua` now have official Omarchy toggles under *Appearance › Windows*:
 
 ### 1. All windows fully opaque
 
-Omarchy makes some windows slightly transparent: terminals, Nautilus, Omawrite and 1Password, tagged `transparent-window`. Force everything opaque:
+Omarchy makes some windows slightly transparent by default (tagged `transparent-window`). Use the built-in toggle instead of an `o.window(...)` rule in `looknfeel.lua`:
 
-```lua
--- Disable window transparency: make every app fully opaque (active and inactive).
-o.window(".*", { opacity = "1 1" })
+```bash
+omarchy hyprland window transparency opaque
 ```
 
-> **Note:** the live config still has the older form `o.window(".*", { tag = "-default-opacity", opacity = "1 1" })`. The `default-opacity` tag no longer exists in Omarchy, so that part does nothing; the `opacity = "1 1"` is what matters. Use the simpler form above on a fresh install.
+This enables `~/.local/state/omarchy/toggles/hypr/window-opaque.lua`.
 
-### 2. macOS-like rounded corners
+### 2. Rounded corners
 
-Omarchy's default is `rounding = 0`.
+Keep window corners on `theme` so Golden Gate's 12px squircle corners apply cleanly (or use `rounded` for Omarchy's built-in 6px corners when using another theme):
 
-```lua
--- macOS-like rounded corners (~10px radius, squircle-style curve).
--- The Omarchy shell (menus, popups, notifications) mirrors decoration.rounding,
--- but only reads it at startup: run `omarchy restart shell` after changing it.
-hl.config({
-  decoration = {
-    rounding = 10,
-    rounding_power = 3.0,
-  },
-})
+```bash
+omarchy hyprland corners theme
 ```
+
+Leave `~/.config/hypr/looknfeel.lua` at Omarchy's default.
 
 ## How to Apply
 
 ```bash
-hyprctl reload
-hyprctl configerrors
-omarchy restart shell   # so shell panels pick up the new rounding
+omarchy hyprland window transparency opaque
+omarchy hyprland corners theme
+hyprctl reload && hyprctl configerrors
+omarchy restart shell   # so shell panels pick up corner rounding
 ```
 
 ## Rollback
 
 ```bash
+omarchy hyprland window transparency transparent
+omarchy hyprland corners sharp
 omarchy refresh config hypr/looknfeel.lua
 ```
 
 ## References
 
-- https://wiki.hypr.land/Configuring/Basics/Variables/#decoration
-- Helpers: `o.window`, `o.transparent_window` in `/usr/share/omarchy/default/hypr/helpers.lua`
+- `omarchy hyprland --help`
+- Toggle definitions: `/usr/share/omarchy/default/hypr/toggles/`

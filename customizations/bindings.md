@@ -13,12 +13,12 @@
 ```lua
 -- Add a new binding
 o.bind("SUPER + SHIFT + R", "SSH", "alacritty -e ssh your-server")
-o.bind("SUPER + B", "Browser", { launch = "chromium" })      -- wraps with uwsm-app
-o.bind("SUPER + M", "Theme menu", { menu = "theme" })         -- open an Omarchy menu route
-o.bind("SUPER + N", "Network", { panel = "omarchy.network" }) -- toggle a shell panel
+o.bind("SUPER + B", "Browser", { launch = "google-chrome-stable" }) -- wraps with uwsm-app
+o.bind("SUPER + M", "Theme menu", { menu = "theme" })               -- open an Omarchy menu route
+o.bind("SUPER + N", "Network", { panel = "omarchy.network" })       -- toggle a shell panel
 
 -- Replace an existing binding (same arguments as o.bind)
-o.rebind("SUPER + F", "File manager", { launch = "nautilus" })
+o.rebind("SUPER + F", "File manager", { launch = "folio" })
 
 -- Remove a default binding without replacing it
 hl.unbind("SUPER + SHIFT + B")

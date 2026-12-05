@@ -24,9 +24,29 @@ Item {
   property int contentMargin: Style.spacing.panelPadding
   property int fieldHeight: Math.max(Style.space(42), Style.spacing.controlHeight)
 
-  property bool closing: false
+  // Set immediately on polkit auth success or cancel so the overlay drops its
+  // exclusive keyboard focus and pointer grab without waiting for polkitd to
+  // finish tearing down the D-Bus flow.
+  property bool dismissed: false
   property bool submitted: false
   property string currentMessage: ""
+  // What a command asked its next prompt to say, as it knows what it's for
+  // and pkexec names only the program: one prompt, for that program, within
+  // a minute. Taken by the prompt it fits, which keeps it as currentLabel.
+  property var expected: null
+  property string currentLabel: ""
+  // The coding agent a prompt comes from ({ mark, name, light }), whose icon
+  // in the agents plugin takes the padlock's place. Looked up per prompt, and
+  // the padlock waits for the answer so it doesn't flash before the mark.
+  property var currentAgent: null
+  property bool requesterPending: false
+  property int requestSerial: 0
+  readonly property url agentMarkSource: {
+    if (!currentAgent) return ""
+    var suffix = currentAgent.light && Util.luminance(background) >= 0.5 ? "-light.svg" : ".svg"
+    var omarchyPath = Quickshell.env("OMARCHY_PATH") || "/usr/share/omarchy"
+    return Util.fileUrl(omarchyPath + "/shell/plugins/agents/assets/" + currentAgent.mark + suffix)
+  }
   property string currentPrompt: ""
   property string currentSupplementary: ""
   property bool responseRequired: false
@@ -39,20 +59,43 @@ Item {
   // to the password even when a sensor is enrolled. Refreshed per request.
   property bool laptopClosed: false
   property int shakeOffset: 0
+  // The encrypted drive being asked for (omarchy-drive-unlock), not polkit:
+  // the card unlocks it with the password itself, so a wrong one is asked again.
+  property string driveDevice: ""
+  property string driveLabel: ""
+  // Drives waiting their turn, as { device, label }: one card at a time.
+  property var driveQueue: []
 
-  readonly property bool dialogVisible: polkitAgent.isActive || closing
+  readonly property bool dialogVisible: (polkitAgent.isActive && !dismissed) || driveDevice !== ""
+
   // We show one method at a time. Fingerprint owns the dialog while PAM is
   // waiting on the reader (lid open, sensor enrolled); the moment PAM asks for
   // a password — including immediately when the lid is shut and the clamshell
   // gate skips pam_fprintd — we switch to the password field instead.
   readonly property bool fingerprintMode: fingerprintConfigured && !laptopClosed && dialogVisible && !responseRequired && !submitted && !errorFlash
-  readonly property int cardHeight: panel.height > 0 ? Math.min(fieldHeight + contentMargin * 2, panel.height - Style.gapsOut * 2) : fieldHeight + contentMargin * 2
-  // Password mode is a wide field; fingerprint mode collapses to a square that
-  // just frames the centered sensor icon.
-  readonly property int cardWidth: fingerprintMode ? cardHeight : Math.min(Style.space(312), Math.max(Style.space(260), panel.width - Style.gapsOut * 2))
 
+  // A pkexec prompt always shows what it runs on a dimmer second line under
+  // either the caller's reason or the default authorization heading.
   function authorizationLabel(message) {
-    return message ? PolkitModel.authorizationLabel(message, I18n.t) : I18n.t("polkit.authenticationNeeded")
+    var label = PolkitModel.singleLine(currentLabel)
+    if (label !== "") return label
+    var text = message ? PolkitModel.authorizationLabel(message, I18n.t, currentAgent ? currentAgent.name : "") : ""
+    return text !== "" ? text : I18n.t("polkit.authenticationNeeded")
+  }
+
+  // The command a pkexec prompt runs, shown on the second line under the heading.
+  readonly property string labelProgram: PolkitModel.singleLine(PolkitModel.promptProgram(currentMessage))
+
+  ShellIpc {
+    target: "omarchy.polkit"
+    function expect(program: string, label: string): string {
+      root.expected = { program: program, label: label, until: Date.now() + 60000 }
+      return "ok"
+    }
+    function unlockDrive(device: string, label: string): string {
+      root.queueDrive(device, label)
+      return "ok"
+    }
   }
 
   function loadPamConfig(raw) {
@@ -63,8 +106,19 @@ Item {
     if (!laptopClosedProc.running) laptopClosedProc.running = true
   }
 
+  function clearRequester() {
+    currentAgent = null
+    requesterPending = false
+    requesterTimeout.stop()
+    // A lookup still running is for a prompt that's gone, not for what comes
+    // next, a drive's card included.
+    requestSerial++
+  }
+
   function resetSnapshot() {
     currentMessage = ""
+    currentLabel = ""
+    clearRequester()
     currentPrompt = ""
     currentSupplementary = ""
     responseRequired = false
@@ -89,14 +143,84 @@ Item {
     if (responseRequired) submitted = false
   }
 
+  function queueDrive(device, label) {
+    if (device === driveDevice || driveQueue.some(function(d) { return d.device === device })) return
+    driveQueue = driveQueue.concat([{ device: device, label: label }])
+    nextDrive()
+  }
+
+  function nextDrive() {
+    if (driveDevice !== "" || (polkitAgent.isActive && !dismissed) || driveQueue.length === 0) return
+    var next = driveQueue[0]
+    driveQueue = driveQueue.slice(1)
+    beginDrive(next.device, next.label)
+  }
+
+  function beginDrive(device, label) {
+    resetSnapshot()
+    driveDevice = device
+    driveLabel = label
+    currentLabel = I18n.t("polkit.unlockDrive").replace("%1", label)
+    responseRequired = true
+    Qt.callLater(refocus)
+  }
+
+  function driveChecked(device, exitCode, error) {
+    if (exitCode === 0) driveQueue = driveQueue.filter(function(d) { return d.device !== device })
+    // An answer for a drive no longer asked for (cancelled, or set aside for polkit).
+    if (device !== driveDevice) return
+    if (exitCode !== 0 && /Incorrect passphrase|No passphrase/.test(error)) {
+      triggerFailureFeedback()
+      return
+    }
+    if (exitCode !== 0) console.warn("omarchy drive unlock failed: " + error.trim())
+    driveDevice = ""
+    resetSnapshot()
+    nextDrive()
+  }
+
   function beginFlow() {
-    closeTimer.stop()
-    closing = false
+    // Polkit's own request takes the card; a drive being asked for waits first in line.
+    if (driveDevice !== "") {
+      driveQueue = [{ device: driveDevice, label: driveLabel }].concat(driveQueue)
+      driveDevice = ""
+    }
+    // A new request starts fresh even if the previous flow is still tearing down.
+    dismissed = false
     submitted = false
     passwordInput.text = ""
     refreshLidState()
     syncFromFlow()
+    currentLabel = PolkitModel.expectedLabel(currentMessage, expected, Date.now())
+    if (currentLabel !== "") expected = null
+    findRequester()
     Qt.callLater(refocus)
+  }
+
+  // Only a pkexec prompt names the command line its process can be found by.
+  // A lookup that hangs gives the padlock back after a second.
+  function findRequester() {
+    clearRequester()
+    requesterPending = PolkitModel.promptProgram(currentMessage) !== ""
+    if (!requesterPending) return
+    requesterTimeout.restart()
+    lookUpRequester()
+  }
+
+  function lookUpRequester() {
+    if (requesterProc.running) return
+    var omarchyPath = Quickshell.env("OMARCHY_PATH") || "/usr/share/omarchy"
+    requesterProc.forSerial = requestSerial
+    requesterProc.command = ["python3", omarchyPath + "/shell/plugins/polkit/requester.py", PolkitModel.promptProgram(currentMessage)]
+    requesterProc.running = true
+  }
+
+  function dismissPolkit() {
+    dismissed = true
+    if (driveDevice === "") {
+      resetSnapshot()
+      nextDrive()
+    }
   }
 
   function refocus() {
@@ -108,6 +232,19 @@ Item {
   }
 
   function submitResponse() {
+    if (driveDevice !== "") {
+      if (submitted) return
+      submitted = true
+      errorFlash = false
+      driveUnlock.secret = passwordInput.text
+      driveUnlock.device = driveDevice
+      driveUnlock.command = ["udisksctl", "unlock", "--no-user-interaction", "--block-device", driveDevice, "--key-file", "/dev/stdin"]
+      driveUnlock.stdinEnabled = true
+      driveUnlock.running = true
+      passwordInput.text = ""
+      keyCatcher.forceActiveFocus()
+      return
+    }
     var flow = polkitAgent.flow
     if (!flow || !flow.isResponseRequired) return
     submitted = true
@@ -119,11 +256,12 @@ Item {
 
   function cancelRequest() {
     var flow = polkitAgent.flow
-    passwordInput.text = ""
-    submitted = false
-    closing = true
-    closeTimer.restart()
-    if (flow) flow.cancelAuthenticationRequest()
+    var hadDrive = driveDevice !== ""
+    driveDevice = ""
+    if (!hadDrive && polkitAgent.isActive) dismissed = true
+    resetSnapshot()
+    if (!hadDrive && flow) flow.cancelAuthenticationRequest()
+    nextDrive()
   }
 
   function triggerFailureFeedback() {
@@ -133,16 +271,6 @@ Item {
     errorTimer.restart()
     shakeAnimation.restart()
     Qt.callLater(refocus)
-  }
-
-  Timer {
-    id: closeTimer
-    interval: 300
-    repeat: false
-    onTriggered: {
-      closing = false
-      resetSnapshot()
-    }
   }
 
   Timer {
@@ -158,6 +286,7 @@ Item {
     NumberAnimation { target: root; property: "shakeOffset"; to: 8; duration: Style.duration(50); easing.type: Easing.InOutQuad }
     NumberAnimation { target: root; property: "shakeOffset"; to: 0; duration: Style.duration(55); easing.type: Easing.OutQuad }
   }
+
   FileView {
     path: "/etc/pam.d/polkit-1"
     watchChanges: true
@@ -168,10 +297,49 @@ Item {
   }
 
   Process {
+    id: requesterProc
+    property int forSerial: 0
+    stdout: StdioCollector { id: requesterOut; waitForEnd: true }
+    onExited: {
+      if (forSerial === root.requestSerial) {
+        requesterTimeout.stop()
+        if (root.dialogVisible) root.currentAgent = PolkitModel.parseRequester(requesterOut.text)
+        root.requesterPending = false
+      } else if (root.requesterPending) {
+        Qt.callLater(root.lookUpRequester)
+      }
+    }
+  }
+
+  Timer {
+    id: requesterTimeout
+    interval: 1000
+    repeat: false
+    onTriggered: {
+      root.requestSerial++
+      root.requesterPending = false
+    }
+  }
+
+  Process {
     id: laptopClosedProc
     command: ["bash", "-c", "omarchy-hw-laptop-closed && echo closed || echo open"]
     stdout: StdioCollector { id: laptopClosedOut; waitForEnd: true }
     onExited: root.laptopClosed = String(laptopClosedOut.text || "").trim() === "closed"
+  }
+
+  // The password goes over stdin, never argv, and closing stdin ends it.
+  Process {
+    id: driveUnlock
+    property string secret: ""
+    property string device: ""
+    stderr: StdioCollector { id: driveUnlockError; waitForEnd: true }
+    onStarted: {
+      write(secret)
+      secret = ""
+      stdinEnabled = false
+    }
+    onExited: function(exitCode) { root.driveChecked(device, exitCode, String(driveUnlockError.text || "")) }
   }
 
   PolkitAgent {
@@ -181,7 +349,13 @@ Item {
     onAuthenticationRequestStarted: root.beginFlow()
     onIsActiveChanged: {
       if (isActive) root.syncFromFlow()
-      else if (!root.closing) root.resetSnapshot()
+      else {
+        root.dismissed = false
+        if (root.driveDevice === "") {
+          root.resetSnapshot()
+          root.nextDrive()
+        }
+      }
     }
     onIsRegisteredChanged: {
       if (isRegistered) console.log("omarchy polkit agent registered")
@@ -209,19 +383,18 @@ Item {
     }
 
     function onAuthenticationSucceeded() {
-      root.closing = true
-      closeTimer.restart()
+      root.dismissPolkit()
     }
 
     function onAuthenticationRequestCancelled() {
-      root.closing = true
-      closeTimer.restart()
+      root.dismissPolkit()
     }
   }
 
-  // macOS Touch ID-style sheet: one frosted card with a lock, a bold title
-  // naming the action, a one-line instruction, then either the fingerprint
-  // glyph or a password field, and the buttons along the bottom.
+  // macOS Touch ID-style sheet: one frosted card with an agent or padlock
+  // badge, a bold title naming the action or reason, an optional command line,
+  // a one-line instruction, then either the fingerprint glyph or a password
+  // field, and the buttons along the bottom.
   readonly property string uiFamily: "Adwaita Sans"
   // Touch ID's glyph is pink-red in every macOS appearance and accent.
   readonly property color touchIdColor: "#ff375f"
@@ -229,6 +402,7 @@ Item {
   readonly property string instruction: errorFlash ? "Try again."
     : submitted ? I18n.t("polkit.checking")
     : fingerprintMode ? "Touch the fingerprint sensor to allow this."
+    : driveDevice !== "" ? "Enter the passphrase to unlock this drive."
     : "Enter your password to allow this."
 
   component SheetButton: Rectangle {
@@ -289,7 +463,7 @@ Item {
 
     BorderSurface {
       id: card
-      width: Math.min(Style.space(280), panel.width - Style.gapsOut * 2)
+      width: Math.min(Style.space(300), panel.width - Style.gapsOut * 2)
       height: sheet.implicitHeight + card.contentTopInset + card.contentBottomInset
       radius: Math.max(root.cornerRadius, Style.space(14))
       anchors.centerIn: parent
@@ -329,7 +503,7 @@ Item {
         anchors.rightMargin: card.contentRightInset
         spacing: Style.space(10)
 
-        // Padlock badge, like the locked-app icon atop a macOS auth sheet.
+        // Agent mark or padlock badge, like the app icon atop a macOS auth sheet.
         Rectangle {
           anchors.horizontalCenter: parent.horizontalCenter
           width: Style.space(48)
@@ -339,9 +513,22 @@ Item {
           border.width: 1
           border.color: Util.alpha(root.foreground, 0.12)
 
+          Image {
+            id: agentMark
+            anchors.centerIn: parent
+            width: Style.space(26)
+            height: width
+            source: root.agentMarkSource
+            sourceSize.width: width * 2
+            sourceSize.height: height * 2
+            fillMode: Image.PreserveAspectFit
+            visible: status === Image.Ready
+          }
+
           Text {
             anchors.centerIn: parent
-            text: ""
+            visible: !agentMark.visible && !root.requesterPending
+            text: "\uf023"
             color: root.errorFlash ? root.errorColor : root.foreground
             font.family: root.fontFamily
             font.pixelSize: Style.font.displayLarge
@@ -360,6 +547,20 @@ Item {
           wrapMode: Text.Wrap
           maximumLineCount: 3
           elide: Text.ElideRight
+        }
+
+        Text {
+          visible: root.labelProgram !== ""
+          width: parent.width
+          textFormat: Text.PlainText
+          text: root.labelProgram
+          color: Util.alpha(root.foreground, 0.55)
+          font.family: root.fontFamily
+          font.pixelSize: Style.font.bodySmall
+          horizontalAlignment: Text.AlignHCenter
+          maximumLineCount: 2
+          wrapMode: Text.WrapAnywhere
+          elide: Text.ElideMiddle
         }
 
         Text {
@@ -391,7 +592,7 @@ Item {
             anchors.centerIn: parent
             width: Style.space(48)
             height: width
-            text: "󰈷"
+            text: "\udb80\ude37"
             fontFamily: root.fontFamily
             fontSize: Style.space(48)
             color: root.errorFlash ? root.errorColor : root.touchIdColor
@@ -418,13 +619,14 @@ Item {
             anchors.rightMargin: Style.space(10)
             verticalAlignment: TextInput.AlignVCenter
             activeFocusOnPress: true
+            selectByMouse: true
             clip: true
             selectionColor: Util.alpha(root.accent, 0.45)
             selectedTextColor: root.foreground
             font.family: root.uiFamily
             font.pixelSize: Style.font.title
             echoMode: root.responseVisible ? TextInput.Normal : TextInput.Password
-            passwordCharacter: "•"
+            passwordCharacter: "\u2022"
             color: root.errorFlash ? root.errorColor : root.foreground
             cursorVisible: activeFocus && !root.submitted && !root.errorFlash
             readOnly: root.submitted || root.errorFlash
@@ -441,8 +643,8 @@ Item {
           Text {
             textFormat: Text.PlainText
             anchors.fill: passwordInput
-            verticalAlignment: Text.AlignVCenter
-            text: "Password"
+            verticalAlignment: TextInput.AlignVCenter
+            text: root.driveDevice !== "" ? "Passphrase" : "Password"
             color: Util.alpha(root.foreground, 0.35)
             font.family: root.uiFamily
             font.pixelSize: Style.font.title
